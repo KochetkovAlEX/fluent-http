@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.HashSet;
 import java.util.Collections;
 import java.util.UUID;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -62,6 +63,24 @@ public final class CacheManager {
 
   /** Returns a snapshot of registered names. */
   public Set<String> getCacheNames() { return Collections.unmodifiableSet(new HashSet<>(caches.keySet())); }
+
+  /** Finds an existing cache without creating a new one. */
+  public Optional<Cache<?>> findCache(String name) {
+    validateName(name);
+    return Optional.ofNullable(caches.get(name));
+  }
+
+  /** Clears an existing named cache and invalidates local HTTP snapshots; returns false if absent. */
+  public boolean clearCache(String name) {
+    validateName(name);
+    Cache<?> cache = caches.get(name);
+    if (cache == null) return false;
+    synchronized (operationLock(name)) {
+      cacheMutated(name);
+      cache.clear();
+    }
+    return true;
+  }
   /** Clears every currently registered cache. */
   public void clear() { caches.values().forEach(Cache::clear); }
 

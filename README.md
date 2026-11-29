@@ -115,6 +115,35 @@ stale snapshots from an earlier process.
 Registered around/after resource annotations and cache conditions always run
 and cause the HTTP response cache to be bypassed for that resource route.
 
+### Cache monitoring
+
+The admin endpoints are disabled until explicitly registered. Supply an
+authorization predicate that checks a trusted identity, for example:
+
+```java
+CacheAdminResource.register(routes, context ->
+    context.currentUser() != null && context.currentUser().isInRole("cache-admin"));
+```
+
+`GET /admin/cache/stats` returns per-cache hit/miss counts, rates, and size;
+`POST /admin/cache/clear/:cacheName` clears an existing cache. Both require
+authorization and respond with `Cache-Control: no-store`. The clear operation
+is best effort when a Redis backend is unavailable. These endpoints should
+also be protected at the deployment boundary.
+
+For JMX, construct `CacheJmxRegistration(manager, uniqueName)` and close it
+on shutdown. For Micrometer, bind `MicrometerCacheMetrics` to an application
+registry, call `refresh()` after registering new caches, and close the
+adapter on shutdown. Add `micrometer-core` and a registry implementation to
+the application to export metrics. Cache names become metric tags, so keep
+their cardinality bounded; the size gauge may query the backing store.
+
+`mvn test` produces the JaCoCo report at `target/site/jacoco/index.html`;
+`mvn verify` also checks that at least 80% of lines in the cache subsystem
+are covered. Redis integration tests require the environment variables
+described above. The HTTP performance test is a diagnostic smoke benchmark,
+not a substitute for workload-specific benchmarking.
+
 ## Maven
 
 A single dependency is what it takes. Release versions are deployed on Maven Central:
