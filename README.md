@@ -86,6 +86,35 @@ Cached responses use a weak generated ETag, include `Vary: Accept-Encoding`, and
 support `If-None-Match` and `If-Modified-Since`. Route reload in development
 recreates the route collection and its cache manager.
 
+### Resource method annotations
+
+When caching is enabled with `enableCaching` or a route cache policy, resource
+methods can declare `@Cacheable("products")`, `@CachePut("products")`,
+`@CacheEvict(value = "products", allEntries = true)`, and
+`@CacheCondition("#p0 != null")`. Mark selected arguments with `@CacheKey`;
+without it all arguments form the key. One non-null, non-array key is used
+directly, so the same entry is accessible through
+`routes.getCacheManager().getCache("products").get(id)`.
+
+Conditions are evaluated before the method using read-only SpEL. Use `#p0`
+or `#a0`; parameter names are available only when compiled with
+`-parameters`. Spring Expression is optional and must be present when using
+`@CacheCondition`. Null results, exceptions and error payloads are not cached.
+`@CachePut` invokes the method every time; `@CacheEvict` removes the
+selected key after success by default. Set `allEntries = true` to clear the
+cache, or `beforeInvocation = true` to evict even if the method fails.
+`CompletableFuture` results are stored only after successful completion.
+
+The key must include any user, tenant or other context that affects the result.
+Method results are held by reference in the in-memory stores and should be
+immutable. Annotated methods using the same cache name are coordinated within
+one JVM. Annotated mutations invalidate local HTTP snapshots; separate
+application instances do not receive that HTTP invalidation automatically.
+HTTP cache keys are instance-specific so a restarted instance cannot reuse
+stale snapshots from an earlier process.
+Registered around/after resource annotations and cache conditions always run
+and cause the HTTP response cache to be bypassed for that resource route.
+
 ## Maven
 
 A single dependency is what it takes. Release versions are deployed on Maven Central:

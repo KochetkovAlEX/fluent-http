@@ -40,6 +40,10 @@ class RouteWithPattern implements Route {
     return uriParser;
   }
 
+  boolean requiresMethodAnnotations() {
+    return route instanceof ReflectionRoute && ((ReflectionRoute) route).hasMethodAnnotations();
+  }
+
   @Override
   public boolean matchUri(String uri) {
     return uriParser.matches(uri);

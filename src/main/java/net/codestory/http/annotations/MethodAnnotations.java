@@ -38,11 +38,15 @@ public class MethodAnnotations {
     operations.add((context, payloadSupplier) -> operation.apply(context, payloadSupplier.apply(context)));
   }
 
+  /** Returns whether this method has registered around or after operations. */
+  public boolean hasOperations() { return !operations.isEmpty(); }
+
   public Payload apply(Context context, Function<Context, Payload> payloadSupplier) {
     Function<Context, Payload> current = payloadSupplier;
 
     for (BiFunction<Context, Function<Context, Payload>, Payload> operation : operations) {
-      current = ctx -> operation.apply(ctx, payloadSupplier);
+      Function<Context, Payload> next = current;
+      current = ctx -> operation.apply(ctx, next);
     }
 
     return current.apply(context);

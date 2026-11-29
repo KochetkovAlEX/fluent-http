@@ -18,6 +18,7 @@ package net.codestory.http.cache.filter;
 import java.io.IOException;
 import java.io.Serializable;
 import java.util.*;
+import java.util.function.Supplier;
 import net.codestory.http.Context;
 import net.codestory.http.Query;
 import net.codestory.http.cache.Cache;
@@ -38,6 +39,7 @@ public final class CacheFilter implements Filter {
   private final List<Rule> rules;
   private final Snapshotter snapshotter;
   private final boolean preserveRawContent;
+  private final Supplier<String> generation;
   private final Object[] locks = new Object[64];
 
   /** Renders a cacheable payload into bounded bytes without writing to the response. */
@@ -47,10 +49,11 @@ public final class CacheFilter implements Filter {
   }
 
   /** Creates a filter with ordered route rules and a response renderer. */
-  public CacheFilter(List<Rule> rules, Snapshotter snapshotter, boolean preserveRawContent) {
+  public CacheFilter(List<Rule> rules, Snapshotter snapshotter, boolean preserveRawContent, Supplier<String> generation) {
     this.rules = Collections.unmodifiableList(new ArrayList<>(rules));
     this.snapshotter = Objects.requireNonNull(snapshotter, "snapshotter");
     this.preserveRawContent = preserveRawContent;
+    this.generation = Objects.requireNonNull(generation, "generation");
     Arrays.setAll(locks, i -> new Object());
   }
 
@@ -191,6 +194,7 @@ public final class CacheFilter implements Filter {
 
   private String key(Rule rule, String uri, Context context) {
     StringBuilder key = new StringBuilder("http:v1:");
+    append(key, generation.get());
     append(key, rule.pattern);
     append(key, uri);
     Query query = context.query();

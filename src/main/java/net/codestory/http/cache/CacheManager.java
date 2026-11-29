@@ -19,8 +19,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.HashSet;
 import java.util.Collections;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicLong;
 import net.codestory.http.cache.store.InMemoryCacheStore;
 import net.codestory.http.cache.store.CacheStore;
 
@@ -28,6 +30,10 @@ import net.codestory.http.cache.store.CacheStore;
 public final class CacheManager {
   private final CacheConfiguration defaults;
   private final ConcurrentMap<String, Cache<?>> caches = new ConcurrentHashMap<>();
+  private final ConcurrentMap<String, Object> operationLocks = new ConcurrentHashMap<>();
+  private final ConcurrentMap<String, AtomicLong> mutationVersions = new ConcurrentHashMap<>();
+  private final AtomicLong httpGeneration = new AtomicLong();
+  private final String httpInstance = UUID.randomUUID().toString();
 
   /** Creates a manager using the default configuration. */
   public CacheManager() { this(CacheConfiguration.builder().build()); }
@@ -58,6 +64,31 @@ public final class CacheManager {
   public Set<String> getCacheNames() { return Collections.unmodifiableSet(new HashSet<>(caches.keySet())); }
   /** Clears every currently registered cache. */
   public void clear() { caches.values().forEach(Cache::clear); }
+
+  /** Returns the lock coordinating annotated operations on a named cache in this JVM. */
+  public Object operationLock(String name) {
+    validateName(name);
+    return operationLocks.computeIfAbsent(name, ignored -> new Object());
+  }
+
+  /** Returns the local mutation version for a named cache. */
+  public long mutationVersion(String name) {
+    validateName(name);
+    return mutationVersions.computeIfAbsent(name, ignored -> new AtomicLong()).get();
+  }
+
+  /** Advances method and HTTP generations after an annotated cache mutation. */
+  public void cacheMutated(String name) {
+    validateName(name);
+    mutationVersions.computeIfAbsent(name, ignored -> new AtomicLong()).incrementAndGet();
+    httpGeneration.incrementAndGet();
+  }
+
+  /** Returns the generation used to invalidate local HTTP cache entries. */
+  public long httpGeneration() { return httpGeneration.get(); }
+
+  /** Returns an instance-specific HTTP cache version, preventing stale snapshots after restart. */
+  public String httpCacheVersion() { return httpInstance + ":" + httpGeneration.get(); }
 
   private static void validateName(String name) {
     Objects.requireNonNull(name, "name");

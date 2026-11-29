@@ -23,16 +23,27 @@ import net.codestory.http.*;
 import net.codestory.http.annotations.*;
 import net.codestory.http.convert.*;
 import net.codestory.http.payload.*;
+import net.codestory.http.cache.annotation.CacheMethodInterceptor;
 
 class ReflectionRoute implements AnyRoute {
   private final Supplier<Object> resource;
   private final Method method;
   private final MethodAnnotations annotations;
+  private final CacheMethodInterceptor cacheInterceptor;
+
+  boolean hasMethodAnnotations() {
+    return annotations.hasOperations() || (cacheInterceptor != null && cacheInterceptor.hasCondition());
+  }
 
   ReflectionRoute(Supplier<Object> resource, Method method, MethodAnnotations annotations) {
+    this(resource, method, annotations, null);
+  }
+
+  ReflectionRoute(Supplier<Object> resource, Method method, MethodAnnotations annotations, CacheMethodInterceptor cacheInterceptor) {
     this.resource = resource;
     this.method = method;
     this.annotations = annotations;
+    this.cacheInterceptor = cacheInterceptor;
   }
 
   @Override
@@ -42,7 +53,8 @@ class ReflectionRoute implements AnyRoute {
         Object target = resource.get();
 
         Object[] arguments = convert(ctx, pathParameters, method.getGenericParameterTypes());
-        Object response = invoke(target, method, arguments);
+        Object response = cacheInterceptor == null ? invoke(target, method, arguments)
+            : cacheInterceptor.invoke(arguments, () -> invoke(target, method, arguments));
         Object body = emptyIfNull(response);
         String contentType = findContentType(method);
 

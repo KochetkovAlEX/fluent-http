@@ -44,6 +44,7 @@ import net.codestory.http.cache.CacheManager;
 import net.codestory.http.cache.filter.CacheFilter;
 import net.codestory.http.cache.filter.CachedHttpResponse;
 import net.codestory.http.cache.filter.TrackingResponse;
+import net.codestory.http.cache.annotation.CacheMethodInterceptor;
 
 import java.io.*;
 import java.lang.annotation.Annotation;
@@ -125,7 +126,8 @@ public class RouteCollection implements Routes {
     cacheFilterEnabled = !policies.isEmpty();
     CacheFilter cacheFilter = cacheFilterEnabled
         ? new CacheFilter(policies, (context, payload, maxBytes) ->
-            createPayloadWriter(context.request(), context.response()).snapshotForCache(payload, maxBytes), !filters.isEmpty())
+            createPayloadWriter(context.request(), context.response()).snapshotForCache(payload, maxBytes), !filters.isEmpty(),
+            getCacheManager()::httpCacheVersion)
         : null;
     contextToPayload = createContextToPayload(routes.getSortedRoutes(), filters, cacheFilter);
   }
@@ -173,7 +175,7 @@ public class RouteCollection implements Routes {
 
   /** Returns the manager shared by all HTTP cache rules in this collection. */
   @Override public synchronized CacheManager getCacheManager() {
-    if (cacheManager == null) cacheManager = new CacheManager();
+    if (cacheManager == null) cacheManager = globalCacheConfiguration == null ? new CacheManager() : new CacheManager(globalCacheConfiguration);
     return cacheManager;
   }
 
@@ -269,7 +271,9 @@ public class RouteCollection implements Routes {
       throw new IllegalArgumentException("Expected at least " + uriParamsCount + " parameters in " + uriPattern);
     }
 
-    add(httpMethod, uriPattern, new ReflectionRoute(resource, method, methodAnnotationsFactory.forMethod(method)));
+    CacheMethodInterceptor cacheInterceptor = CacheMethodInterceptor.forMethod(method,
+        () -> globalCacheConfiguration != null || !cacheRules.isEmpty() ? getCacheManager() : null);
+    add(httpMethod, uriPattern, new ReflectionRoute(resource, method, methodAnnotationsFactory.forMethod(method), cacheInterceptor));
   }
 
   @Override
@@ -670,7 +674,7 @@ public class RouteCollection implements Routes {
 
     if (cacheFilter != null) {
       ContextToPayload next = payloadSupplier;
-      payloadSupplier = (uri, context) -> cacheFilter.matches(uri, context)
+      payloadSupplier = (uri, context) -> cacheFilter.matches(uri, context) && isHttpCacheSafe(sortedRoutes, uri, context.method())
           ? cacheFilter.apply(uri, context, () -> next.get(uri, context)) : next.get(uri, context);
     }
 
@@ -689,6 +693,15 @@ public class RouteCollection implements Routes {
     }
 
     return payloadSupplier;
+  }
+
+  private static boolean isHttpCacheSafe(Route[] routes, String uri, String method) {
+    for (Route route : routes) {
+      if (route.matchUri(uri) && route.matchMethod(method)) {
+        return !(route instanceof RouteWithPattern) || !((RouteWithPattern) route).requiresMethodAnnotations();
+      }
+    }
+    return true;
   }
 
   protected MethodAnnotationsFactory createMethodAnnotationsFactory() {
