@@ -21,11 +21,25 @@ import net.codestory.http.extensions.Extensions;
 import net.codestory.http.filters.Filter;
 import net.codestory.http.injection.IocAdapter;
 import net.codestory.http.websockets.WebSocketListenerFactory;
+import net.codestory.http.cache.CacheConfiguration;
+import net.codestory.http.cache.CacheManager;
 
 import java.io.*;
 import java.lang.annotation.Annotation;
 
 public interface Routes extends Serializable {
+  /** Enables HTTP caching for GET routes using the supplied defaults. */
+  default Routes enableCaching(CacheConfiguration config) { throw new UnsupportedOperationException("Caching is not supported"); }
+
+  /** Configures HTTP caching for a URI pattern; a trailing /* matches descendants. */
+  default Routes cache(String uriPattern, String cacheName, CacheConfiguration config) { throw new UnsupportedOperationException("Caching is not supported"); }
+
+  /** Configures request headers that distinguish cached representations of a route. */
+  default Routes cacheWithVary(String uriPattern, String cacheName, String... varyHeaders) { throw new UnsupportedOperationException("Caching is not supported"); }
+
+  /** Returns this route collection's cache manager. */
+  default CacheManager getCacheManager() { throw new UnsupportedOperationException("Caching is not supported"); }
+
   Routes setExtensions(Extensions extensions);
 
   Routes setIocAdapter(IocAdapter iocAdapter);

@@ -38,6 +38,12 @@ import net.codestory.http.templating.Site;
 import net.codestory.http.websockets.WebSocketListener;
 import net.codestory.http.websockets.WebSocketListenerFactory;
 import net.codestory.http.websockets.WebSocketSession;
+import net.codestory.http.cache.Cache;
+import net.codestory.http.cache.CacheConfiguration;
+import net.codestory.http.cache.CacheManager;
+import net.codestory.http.cache.filter.CacheFilter;
+import net.codestory.http.cache.filter.CachedHttpResponse;
+import net.codestory.http.cache.filter.TrackingResponse;
 
 import java.io.*;
 import java.lang.annotation.Annotation;
@@ -45,6 +51,10 @@ import java.lang.reflect.Method;
 import java.util.Deque;
 import java.util.LinkedList;
 import java.util.Set;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
 import java.util.function.Supplier;
 
 import static java.util.stream.Stream.of;
@@ -66,6 +76,22 @@ public class RouteCollection implements Routes {
   protected Extensions extensions;
   protected WebSocketListenerFactory webSocketListenerFactory;
   protected ContextToPayload contextToPayload;
+  private transient CacheManager cacheManager;
+  private final List<CacheRuleDefinition> cacheRules = new ArrayList<>();
+  private CacheConfiguration globalCacheConfiguration;
+  private boolean cacheFilterEnabled;
+
+  private static final class CacheRuleDefinition {
+    final String pattern;
+    final String name;
+    CacheConfiguration configuration;
+    List<String> vary = new ArrayList<>();
+    CacheRuleDefinition(String pattern, String name, CacheConfiguration configuration) {
+      this.pattern = Objects.requireNonNull(pattern, "uriPattern");
+      this.name = Objects.requireNonNull(name, "cacheName");
+      this.configuration = Objects.requireNonNull(configuration, "config");
+    }
+  }
 
   public RouteCollection(Env env) {
     this.env = env;
@@ -89,7 +115,66 @@ public class RouteCollection implements Routes {
     installExtensions();
     addStaticRoutes();
 
-    contextToPayload = createContextToPayload(routes.getSortedRoutes(), filters);
+    List<CacheFilter.Rule> policies = new ArrayList<>();
+    for (CacheRuleDefinition definition : cacheRules) {
+      policies.add(createCacheRule(definition));
+    }
+    if (globalCacheConfiguration != null) {
+      policies.add(createCacheRule(new CacheRuleDefinition("/*", "__http_default", globalCacheConfiguration)));
+    }
+    cacheFilterEnabled = !policies.isEmpty();
+    CacheFilter cacheFilter = cacheFilterEnabled
+        ? new CacheFilter(policies, (context, payload, maxBytes) ->
+            createPayloadWriter(context.request(), context.response()).snapshotForCache(payload, maxBytes), !filters.isEmpty())
+        : null;
+    contextToPayload = createContextToPayload(routes.getSortedRoutes(), filters, cacheFilter);
+  }
+
+  private CacheFilter.Rule createCacheRule(CacheRuleDefinition definition) {
+    CacheManager manager = getCacheManager();
+    Cache<CachedHttpResponse> cache = manager.getCacheNames().contains(definition.name)
+        ? manager.getCache(definition.name) : manager.createCache(definition.name, definition.configuration);
+    return new CacheFilter.Rule(definition.pattern, cache, definition.configuration, definition.vary);
+  }
+
+  /** Enables a default HTTP cache for all GET routes. */
+  @Override public RouteCollection enableCaching(CacheConfiguration config) {
+    globalCacheConfiguration = Objects.requireNonNull(config, "config");
+    return this;
+  }
+
+  /** Registers a URI-specific HTTP cache policy. */
+  @Override public RouteCollection cache(String uriPattern, String cacheName, CacheConfiguration config) {
+    for (CacheRuleDefinition rule : cacheRules) {
+      if (rule.pattern.equals(uriPattern) && rule.name.equals(cacheName)) {
+        rule.configuration = Objects.requireNonNull(config, "config");
+        return this;
+      }
+    }
+    cacheRules.add(new CacheRuleDefinition(uriPattern, cacheName, config));
+    return this;
+  }
+
+  /** Adds Vary headers to a policy, creating it with default settings if absent. */
+  @Override public RouteCollection cacheWithVary(String uriPattern, String cacheName, String... varyHeaders) {
+    Objects.requireNonNull(varyHeaders, "varyHeaders");
+    for (CacheRuleDefinition rule : cacheRules) {
+      if (rule.pattern.equals(uriPattern) && rule.name.equals(cacheName)) {
+        rule.vary = new ArrayList<>(Arrays.asList(varyHeaders.clone()));
+        return this;
+      }
+    }
+    CacheRuleDefinition rule = new CacheRuleDefinition(uriPattern, cacheName,
+        globalCacheConfiguration == null ? CacheConfiguration.builder().build() : globalCacheConfiguration);
+    rule.vary = new ArrayList<>(Arrays.asList(varyHeaders.clone()));
+    cacheRules.add(rule);
+    return this;
+  }
+
+  /** Returns the manager shared by all HTTP cache rules in this collection. */
+  @Override public synchronized CacheManager getCacheManager() {
+    if (cacheManager == null) cacheManager = new CacheManager();
+    return cacheManager;
   }
 
   private void installExtensions() {
@@ -559,7 +644,7 @@ public class RouteCollection implements Routes {
   }
 
   public Payload apply(Request request, Response response) throws Exception {
-    Context context = createContext(request, response);
+    Context context = createContext(request, cacheFilterEnabled ? new TrackingResponse(response) : response);
     if (context.uri() == null) {
       return Payload.notFound();
     }
@@ -567,7 +652,7 @@ public class RouteCollection implements Routes {
     return contextToPayload.get(context.uri(), context);
   }
 
-  private static ContextToPayload createContextToPayload(Route[] sortedRoutes, Deque<Supplier<Filter>> filters) {
+  private static ContextToPayload createContextToPayload(Route[] sortedRoutes, Deque<Supplier<Filter>> filters, Filter cacheFilter) {
     ContextToPayload payloadSupplier = (uri, context) -> {
       Payload response = notFound();
 
@@ -582,6 +667,12 @@ public class RouteCollection implements Routes {
 
       return response;
     };
+
+    if (cacheFilter != null) {
+      ContextToPayload next = payloadSupplier;
+      payloadSupplier = (uri, context) -> cacheFilter.matches(uri, context)
+          ? cacheFilter.apply(uri, context, () -> next.get(uri, context)) : next.get(uri, context);
+    }
 
     for (Supplier<Filter> filterSupplier : filters) {
       Filter filter = filterSupplier.get();

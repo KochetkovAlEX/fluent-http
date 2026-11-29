@@ -62,6 +62,30 @@ instance reconnects; other clients can still read stale data during a network
 partition. Redis integration tests run when `FLUENT_HTTP_REDIS_HOST` is set,
 with optional `FLUENT_HTTP_REDIS_PORT` (default 6379).
 
+### HTTP response caching
+
+```java
+CacheConfiguration config = CacheConfiguration.builder()
+    .ttl(Duration.ofMinutes(5)).maxSize(1000).build();
+routes.cache("/api/products/*", "products", config)
+    .cacheWithVary("/api/products/*", "products", "Accept-Language");
+CacheManager manager = routes.getCacheManager();
+```
+
+`enableCaching(config)` enables a default policy for GET routes; specific
+policies override it. A trailing `/*` matches descendants. The query string
+and configured Vary header values are part of the key. Configure all headers
+that affect a representation: an unconfigured response `Vary` bypasses
+the cache. Authorization, cookies, private/no-store responses, direct response
+writes, HEAD, streams, files, templates, and asynchronous bodies bypass the
+cache. Materialized bodies are limited to 1 MiB. When user filters are
+installed, only String and byte-array bodies are cached so filters continue to
+receive the original body type.
+
+Cached responses use a weak generated ETag, include `Vary: Accept-Encoding`, and
+support `If-None-Match` and `If-Modified-Since`. Route reload in development
+recreates the route collection and its cache manager.
+
 ## Maven
 
 A single dependency is what it takes. Release versions are deployed on Maven Central:

@@ -72,6 +72,8 @@ import net.codestory.http.templating.Model;
 import net.codestory.http.templating.ModelAndView;
 import net.codestory.http.templating.Site;
 import net.codestory.http.types.ContentTypes;
+import net.codestory.http.cache.filter.CacheResponsePayload;
+import net.codestory.http.cache.filter.ConditionalRequestEvaluator;
 
 public class PayloadWriter {
   protected final Request request;
@@ -159,8 +161,13 @@ public class PayloadWriter {
     response.setHeaders(payload.headers());
     response.setCookies(payload.cookies());
 
+    if (payload instanceof CacheResponsePayload && ConditionalRequestEvaluator.isNotModified(request, payload)) {
+      response.setStatus(NOT_MODIFIED);
+      return;
+    }
+
     long lastModified = getLastModified(payload);
-    if (lastModified > 0) { // 0 is invalid
+    if (lastModified > 0 && !(payload instanceof CacheResponsePayload)) { // 0 is invalid
       String previousLastModified = stripQuotes(request.header(IF_MODIFIED_SINCE));
 
       if ((previousLastModified != null) && (lastModified < Dates.parseRfc1123(previousLastModified))) {
@@ -206,7 +213,7 @@ public class PayloadWriter {
     }
 
     String previousEtag = stripQuotes(request.header(IF_NONE_MATCH));
-    if (etag.equals(previousEtag)) {
+    if (!(payload instanceof CacheResponsePayload) && etag.equals(previousEtag)) {
       response.setStatus(NOT_MODIFIED);
       return;
     }
@@ -336,6 +343,24 @@ public class PayloadWriter {
 
   protected boolean isStream(Object content) {
     return (content instanceof Stream<?>) || (content instanceof BufferedReader) || (content instanceof InputStream) || (content instanceof StreamingOutput);
+  }
+
+  /**
+   * Materializes a bounded, non-streaming response for the HTTP cache, or returns null
+   * for content that depends on streaming, templates, files, or asynchronous execution.
+   */
+  public Payload snapshotForCache(Payload payload, int maxBytes) throws IOException {
+    Object content = payload.rawContent();
+    if (content == null || isStream(content) || content instanceof CompletableFuture<?>
+        || content instanceof File || content instanceof Path || content instanceof URL
+        || content instanceof SourceFile || content instanceof Model || content instanceof ModelAndView) {
+      return null;
+    }
+    String uri = request.uri();
+    String type = payload.rawContentType() != null ? payload.rawContentType() : getContentType(content, uri);
+    byte[] data = getData(content, uri);
+    if (data == null || data.length > maxBytes) return null;
+    return new Payload(type, data.clone(), payload.code()).withHeaders(payload.headers()).withCookies(payload.cookies());
   }
 
   protected String getContentType(Object content, String uri) {

@@ -16,6 +16,7 @@
 package net.codestory.http.routes;
 
 import java.io.*;
+import net.codestory.http.cache.CacheConfiguration;
 
 public class RoutesWithPattern {
   private final Routes routes;
@@ -28,6 +29,18 @@ public class RoutesWithPattern {
 
   public RoutesWithPattern url(String uriPattern) {
     return new RoutesWithPattern(routes, uriPattern);
+  }
+
+  /** Configures HTTP caching for the current URI pattern. */
+  public RoutesWithPattern cache(String cacheName, CacheConfiguration configuration) {
+    routes.cache(currentUriPattern, cacheName, configuration);
+    return this;
+  }
+
+  /** Sets Vary headers for the current URI pattern. */
+  public RoutesWithPattern cacheWithVary(String cacheName, String... varyHeaders) {
+    routes.cacheWithVary(currentUriPattern, cacheName, varyHeaders);
+    return this;
   }
 
   public RoutesWithPattern get(Object payload) {
