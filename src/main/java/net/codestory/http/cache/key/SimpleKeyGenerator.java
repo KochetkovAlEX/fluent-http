@@ -17,6 +17,7 @@ package net.codestory.http.cache.key;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Method;
+import java.io.Serializable;
 import java.util.Arrays;
 import java.util.Objects;
 
@@ -29,7 +30,8 @@ public final class SimpleKeyGenerator implements KeyGenerator {
   }
 
   /** Immutable snapshot of array structure; non-array values must themselves be immutable. */
-  public static final class SimpleKey {
+  public static final class SimpleKey implements Serializable {
+    private static final long serialVersionUID = 1L;
     private final Object[] values;
     private SimpleKey(Object[] values) { this.values = (Object[]) copy(values); }
     private static Object copy(Object value) {

@@ -22,8 +22,9 @@ import java.util.Collections;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import net.codestory.http.cache.store.InMemoryCacheStore;
+import net.codestory.http.cache.store.CacheStore;
 
-/** Thread-safe registry of named in-memory caches. Each name has one value type. */
+/** Thread-safe registry of named caches. Each name has one value type. */
 public final class CacheManager {
   private final CacheConfiguration defaults;
   private final ConcurrentMap<String, Cache<?>> caches = new ConcurrentHashMap<>();
@@ -42,8 +43,13 @@ public final class CacheManager {
 
   /** Registers a specifically configured cache; fails if the name already exists. */
   public <V> Cache<V> createCache(String name, CacheConfiguration configuration) {
+    return createCache(name, new InMemoryCacheStore<>(Objects.requireNonNull(configuration, "configuration")));
+  }
+
+  /** Registers a cache using a supplied store; the caller retains ownership of its resources. */
+  public <V> Cache<V> createCache(String name, CacheStore<V> store) {
     validateName(name);
-    Cache<V> cache = new Cache<>(name, new InMemoryCacheStore<>(Objects.requireNonNull(configuration, "configuration")));
+    Cache<V> cache = new Cache<>(name, Objects.requireNonNull(store, "store"));
     if (caches.putIfAbsent(name, cache) != null) throw new IllegalStateException("Cache already exists: " + name);
     return cache;
   }

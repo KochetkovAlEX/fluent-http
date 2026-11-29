@@ -42,6 +42,26 @@ The image runs `net.codestory.http.WebServer` with the framework's default
 configuration. Applications with their own routes should supply their own
 entry point and include fluent-http as a dependency.
 
+## Cache stores
+
+`CacheManager.createCache(name, store)` registers a Caffeine, disk, or Redis
+store; `getCache(name)` otherwise creates an in-memory store. Caffeine and
+Jedis are optional dependencies that applications must explicitly include.
+Disk and Redis stores take a key serializer, a `VersionedCacheCodec`, and
+the value type. Key serialization must produce the same bytes for equal keys
+across processes and deployments; cached bytes must come from a trusted source.
+
+Disk records use a namespace-specific directory, expiration, and bounded LRU
+eviction. Instances using the same directory are synchronized within one JVM;
+do not share that directory between separate processes. Redis stores require a
+positive TTL and share invalidations through a namespace generation counter.
+Their capacity is controlled by the Redis server rather than `maxSize`.
+The caller owns and closes the `JedisPool`, and should set finite connection
+and read timeouts. Failed Redis mutations invalidate the namespace when that
+instance reconnects; other clients can still read stale data during a network
+partition. Redis integration tests run when `FLUENT_HTTP_REDIS_HOST` is set,
+with optional `FLUENT_HTTP_REDIS_PORT` (default 6379).
+
 ## Maven
 
 A single dependency is what it takes. Release versions are deployed on Maven Central:
