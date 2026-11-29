@@ -29,6 +29,19 @@ makes it a pleasure to use:
 
 - `java-11`
 
+## Docker
+
+Build and run the included default web server:
+
+```sh
+docker build -t fluent-http .
+docker run --name fluent-http -p 8080:8080 fluent-http
+```
+
+The image runs `net.codestory.http.WebServer` with the framework's default
+configuration. Applications with their own routes should supply their own
+entry point and include fluent-http as a dependency.
+
 ## Maven
 
 A single dependency is what it takes. Release versions are deployed on Maven Central:

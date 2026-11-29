@@ -1,0 +1,60 @@
+/**
+ * Copyright (C) 2013-2015 all@code-story.net
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License
+ */
+package net.codestory.http.cache;
+
+import java.util.Objects;
+import java.util.Set;
+import java.util.HashSet;
+import java.util.Collections;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import net.codestory.http.cache.store.InMemoryCacheStore;
+
+/** Thread-safe registry of named in-memory caches. Each name has one value type. */
+public final class CacheManager {
+  private final CacheConfiguration defaults;
+  private final ConcurrentMap<String, Cache<?>> caches = new ConcurrentHashMap<>();
+
+  /** Creates a manager using the default configuration. */
+  public CacheManager() { this(CacheConfiguration.builder().build()); }
+  /** Creates a manager with settings used for newly requested names. */
+  public CacheManager(CacheConfiguration defaults) { this.defaults = Objects.requireNonNull(defaults, "defaults"); }
+
+  /** Returns the named cache, creating it once if necessary. Use a consistent value type per name. */
+  @SuppressWarnings("unchecked")
+  public <V> Cache<V> getCache(String name) {
+    validateName(name);
+    return (Cache<V>) caches.computeIfAbsent(name, key -> new Cache<>(key, new InMemoryCacheStore<>(defaults)));
+  }
+
+  /** Registers a specifically configured cache; fails if the name already exists. */
+  public <V> Cache<V> createCache(String name, CacheConfiguration configuration) {
+    validateName(name);
+    Cache<V> cache = new Cache<>(name, new InMemoryCacheStore<>(Objects.requireNonNull(configuration, "configuration")));
+    if (caches.putIfAbsent(name, cache) != null) throw new IllegalStateException("Cache already exists: " + name);
+    return cache;
+  }
+
+  /** Returns a snapshot of registered names. */
+  public Set<String> getCacheNames() { return Collections.unmodifiableSet(new HashSet<>(caches.keySet())); }
+  /** Clears every currently registered cache. */
+  public void clear() { caches.values().forEach(Cache::clear); }
+
+  private static void validateName(String name) {
+    Objects.requireNonNull(name, "name");
+    if (name.trim().isEmpty()) throw new IllegalArgumentException("name must not be blank");
+  }
+}

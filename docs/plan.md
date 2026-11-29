@@ -1,0 +1,7 @@
+Этап,Что реализуем,Проверка перед коммитом
+1. Ядро и In-Memory,"Cache, CacheManager, CacheConfiguration, CacheStatistics, CacheStore, AsyncCacheStore, InMemoryCacheStore (TTL + LRU).",Unit-тесты TTL/LRU + concurrent-тест на многопоточность.
+2. Ключи и сериализация,"SimpleKeyGenerator, SpELKeyGenerator, сериализаторы (Java, JSON, Kryo), сжатие (gzip, snappy), версионирование кэша.",Unit-тесты round-trip для всех форматов и комбинаций сжатия/версий.
+3. Остальные бэкенды,"CaffeineCacheStore, DiskCacheStore, RedisCacheStore (с graceful degradation при падении Redis).",Unit + integration-тесты (Redis в Docker + тест на отказ Redis).
+4. Routes и CacheFilter,"Методы в Routes (enableCaching, cache, cacheWithVary, getCacheManager), CacheFilter (Vary, Cache-Control, ETag, Last-Modified, If-None-Match, If-Modified-Since).",Интеграционные HTTP-тесты на реальном WebServer (200 / 304 / Vary).
+5. Аннотации ресурсов,"@Cacheable, @CacheEvict, @CachePut, @CacheKey, @CacheCondition + перехват вызовов методов ресурсных классов.",Интеграционные тесты с ресурсом ProductResource из task.md.
+6. Мониторинг и финал,"JMX MBean, /admin/cache/stats, /admin/cache/clear/{cacheName}, Micrometer, performance-тесты, проверка покрытия ≥ 80%.","Полный mvn test, отчёт JaCoCo ≥ 80%, замер overhead."
