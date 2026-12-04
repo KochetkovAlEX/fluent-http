@@ -31,6 +31,10 @@ makes it a pleasure to use:
 
 ## Docker
 
+For a ready-to-run Redis-backed caching demonstration, tests and a complete
+Russian operating guide, see [docs/operations.md](docs/operations.md).
+Start the demo with `docker compose up -d --build`.
+
 Build and run the included default web server:
 
 ```sh
